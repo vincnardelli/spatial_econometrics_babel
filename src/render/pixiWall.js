@@ -149,43 +149,81 @@ export async function createWall(canvas, collection, onPick, onHover) {
     )
   }
 
-  // --- interaction: wheel zoom around pointer, drag pan, click pick, hover ---
-  let dragging = false, moved = false, lastX = 0, lastY = 0
+  // --- interaction: wheel zoom (desktop), 1-finger drag/pan, 2-finger pinch,
+  //     tap/click pick, hover (mouse only) ---
+  function zoomAround(sx, sy, factor) {
+    const wx = (sx - world.x) / world.scale.x
+    const wy = (sy - world.y) / world.scale.y
+    world.scale.set(world.scale.x * factor)
+    world.position.set(sx - wx * world.scale.x, sy - wy * world.scale.y)
+  }
+
   canvas.addEventListener('wheel', e => {
     e.preventDefault()
-    const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1
-    const wx = (e.offsetX - world.x) / world.scale.x
-    const wy = (e.offsetY - world.y) / world.scale.y
-    world.scale.set(world.scale.x * factor)
-    world.position.set(e.offsetX - wx * world.scale.x, e.offsetY - wy * world.scale.y)
+    zoomAround(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.1 : 1 / 1.1)
   }, { passive: false })
 
+  const pointers = new Map()      // active pointer id -> {x, y} in canvas coords
+  let tapCandidate = false
+  let lastX = 0, lastY = 0
+  let pinch = null                // {dist, mx, my} of the two-finger gesture
+
+  function pinchState() {
+    const [a, b] = [...pointers.values()]
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }
+  }
+
   canvas.addEventListener('pointerdown', e => {
-    dragging = true; moved = false; lastX = e.offsetX; lastY = e.offsetY
-    canvas.setPointerCapture(e.pointerId)
+    pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY })
+    try { canvas.setPointerCapture(e.pointerId) } catch { /* synthetic/already-released */ }
     if (onHover) onHover(null)
+    if (pointers.size === 1) { tapCandidate = true; lastX = e.offsetX; lastY = e.offsetY }
+    else { tapCandidate = false; pinch = pinchState() }
   })
+
   canvas.addEventListener('pointermove', e => {
-    if (dragging) {
+    if (pointers.has(e.pointerId)) { const p = pointers.get(e.pointerId); p.x = e.offsetX; p.y = e.offsetY }
+
+    if (pointers.size >= 2) {                      // pinch zoom + pan
+      const cur = pinchState()
+      if (pinch) {
+        zoomAround(pinch.mx, pinch.my, cur.dist / pinch.dist)
+        world.position.set(world.x + (cur.mx - pinch.mx), world.y + (cur.my - pinch.my))
+      }
+      pinch = cur
+      return
+    }
+    if (pointers.size === 1) {                      // drag pan
       const dx = e.offsetX - lastX, dy = e.offsetY - lastY
-      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true
+      if (Math.abs(dx) + Math.abs(dy) > 3) tapCandidate = false
       world.position.set(world.x + dx, world.y + dy)
       lastX = e.offsetX; lastY = e.offsetY
       return
     }
-    if (onHover) {
+    if (onHover) {                                  // mouse hover (no button down)
       const idx = hitTest((e.offsetX - world.x) / world.scale.x, (e.offsetY - world.y) / world.scale.y, cols, visibleCount)
       onHover(idx >= 0 ? collection.order()[idx] : null, e.clientX, e.clientY)
     }
   })
+
   canvas.addEventListener('pointerleave', () => { if (onHover) onHover(null) })
-  canvas.addEventListener('pointerup', e => {
-    dragging = false
+
+  function endPointer(e, allowTap) {
+    const wasOne = pointers.size === 1
+    pointers.delete(e.pointerId)
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
-    if (moved) return
-    const idx = hitTest((e.offsetX - world.x) / world.scale.x, (e.offsetY - world.y) / world.scale.y, cols, visibleCount)
-    if (idx >= 0) onPick(collection.order()[idx])
-  })
+    if (pointers.size === 1) {                      // dropped 2 -> 1: rebase the drag
+      const [p] = [...pointers.values()]; lastX = p.x; lastY = p.y; pinch = null
+    } else if (pointers.size === 0) {
+      pinch = null
+      if (allowTap && wasOne && tapCandidate) {
+        const idx = hitTest((e.offsetX - world.x) / world.scale.x, (e.offsetY - world.y) / world.scale.y, cols, visibleCount)
+        if (idx >= 0) onPick(collection.order()[idx])
+      }
+    }
+  }
+  canvas.addEventListener('pointerup', e => endPointer(e, true))
+  canvas.addEventListener('pointercancel', e => endPointer(e, false))
 
   const onResize = () => rebuild()
   window.addEventListener('resize', onResize)

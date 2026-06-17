@@ -57,11 +57,18 @@ async function boot() {
 
   const timeline = createTimeline($('timeline'), meta, t => { threshold = t; refreshVisible() })
 
+  // Mobile: the controls live in a bottom sheet toggled from the top bar.
+  const appEl = $('app')
+  const closeSheet = () => appEl.classList.remove('sheet-open')
+  $('filters-toggle').addEventListener('click', () => appEl.classList.toggle('sheet-open'))
+  $('backdrop').addEventListener('click', closeSheet)
+
   // Paper search: jump to the selected paper. Clear filters and reveal all so the
   // paper is guaranteed visible, then fly the camera to it and open its details.
   createSearch($('search'), collection, id => {
     filters.reset()        // -> setFilter({}) + rebuild + refreshVisible
     timeline.toEnd()       // threshold = maxYear -> refreshVisible (all revealed)
+    closeSheet()           // mobile: reveal the library so the fly-to is visible
     wall.focusBook(id)
     details.show(id)
   })

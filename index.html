@@ -9,11 +9,16 @@
   <body>
     <div id="app">
       <aside id="sidebar">
-        <img id="logo" src="./sea.png" alt="Spatial Econometrics Association" />
-        <div id="counter"><span id="counter-num">0</span><span id="counter-lbl">papers</span></div>
-        <label class="field-label">Search</label>
-        <div id="search"></div>
-        <div id="filters"></div>
+        <div id="brandbar">
+          <img id="logo" src="./sea.png" alt="Spatial Econometrics Association" />
+          <div id="counter"><span id="counter-num">0</span><span id="counter-lbl">papers</span></div>
+          <button id="filters-toggle" type="button">Filters</button>
+        </div>
+        <div id="controls">
+          <label class="field-label">Search</label>
+          <div id="search"></div>
+          <div id="filters"></div>
+        </div>
       </aside>
       <main id="main">
         <canvas id="wall"></canvas>
@@ -21,6 +26,7 @@
         <div id="timeline"></div>
         <div id="loading">Loading the library…</div>
       </main>
+      <div id="backdrop"></div>
     </div>
     <div id="tooltip" hidden></div>
     <script type="module" src="/src/main.js"></script>
