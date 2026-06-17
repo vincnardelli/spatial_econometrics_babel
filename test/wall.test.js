@@ -39,4 +39,18 @@ describe('wall layout', () => {
     const p = positionOf(500, 4)
     expect(hitTest(p.x + 0.5, p.y + 2.5, 4, 300)).toBe(-1)
   })
+  it('hitTest returns -1 in the gap between two spines', () => {
+    // book 0 spine spans x in [1,2); the gap is x in [2, 2.2)
+    const p = positionOf(0, 4)
+    expect(hitTest(p.x + 1.1, p.y + p.h / 2, 4, 1000)).toBe(-1) // 0.1 into the gap
+  })
+  it('hitTest returns -1 on the shelf board below a spine', () => {
+    // spine height is 5; the board occupies y in [5,6) of the shelf row
+    const p = positionOf(0, 4)
+    expect(hitTest(p.x + p.w / 2, p.y + 5.5, 4, 1000)).toBe(-1)
+  })
+  it('hitTest returns -1 for negative coordinates', () => {
+    expect(hitTest(-1, -1, 4, 1000)).toBe(-1)
+    expect(hitTest(-1, 10, 4, 1000)).toBe(-1)
+  })
 })
