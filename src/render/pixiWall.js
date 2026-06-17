@@ -77,7 +77,10 @@ export async function createWall(canvas, collection, onPick) {
     world.position.set(e.offsetX - wx * world.scale.x, e.offsetY - wy * world.scale.y)
   }, { passive: false })
 
-  canvas.addEventListener('pointerdown', e => { dragging = true; moved = false; lastX = e.offsetX; lastY = e.offsetY })
+  canvas.addEventListener('pointerdown', e => {
+    dragging = true; moved = false; lastX = e.offsetX; lastY = e.offsetY
+    canvas.setPointerCapture(e.pointerId)
+  })
   canvas.addEventListener('pointermove', e => {
     if (!dragging) return
     const dx = e.offsetX - lastX, dy = e.offsetY - lastY
@@ -87,6 +90,7 @@ export async function createWall(canvas, collection, onPick) {
   })
   canvas.addEventListener('pointerup', e => {
     dragging = false
+    if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
     if (moved) return
     const wx = (e.offsetX - world.x) / world.scale.x
     const wy = (e.offsetY - world.y) / world.scale.y
@@ -94,7 +98,13 @@ export async function createWall(canvas, collection, onPick) {
     if (idx >= 0) onPick(collection.order()[idx])
   })
 
-  window.addEventListener('resize', () => { rebuild() })
+  const onResize = () => rebuild()
+  window.addEventListener('resize', onResize)
 
-  return { rebuild, setVisibleCount, fitToView }
+  function destroy() {
+    window.removeEventListener('resize', onResize)
+    app.destroy(true)
+  }
+
+  return { rebuild, setVisibleCount, fitToView, destroy }
 }
