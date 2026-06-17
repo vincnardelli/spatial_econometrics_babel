@@ -13,9 +13,9 @@ rows = duckdb.connect().execute("""
     SELECT "Title"        AS title,
            "Year"         AS year,
            "Source title" AS journal,
-           COALESCE("Authors", '') AS authors,
+           CASE WHEN "Authors" IS NULL OR lower("Authors") = 'nan' THEN '' ELSE "Authors" END AS authors,
            COALESCE("Cited by", 0) AS cited,
-           COALESCE(DOI, '')       AS doi,
+           CASE WHEN DOI IS NULL OR lower(DOI) = 'nan' THEN '' ELSE DOI END AS doi,
            spatial_classification  AS cat,
            COALESCE(subcategory_classification, '') AS sub
     FROM 'data/data.parquet'
