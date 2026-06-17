@@ -26,8 +26,10 @@ export async function createWall(canvas, collection, onPick, onHover) {
 
   const casesLayer = new Container()   // bookcase structure, behind the books
   const booksLayer = new Container()
+  const marker = new Graphics()        // highlight ring around a focused book
   world.addChild(casesLayer)
   world.addChild(booksLayer)
+  world.addChild(marker)
 
   const caseCtx = buildCaseContext()   // shared geometry: one bookcase, instanced N times
   const spineTex = makeSpineTexture()
@@ -36,6 +38,7 @@ export async function createWall(canvas, collection, onPick, onHover) {
   let cols = 1
   let visibleCount = 0
   let visibleCases = 0
+  let anim = 0                         // active fly-to animation frame
 
   function aspect() { return app.renderer.width / app.renderer.height }
 
@@ -77,7 +80,35 @@ export async function createWall(canvas, collection, onPick, onHover) {
         s.visible = false
       }
     }
+    marker.clear()        // layout changed — drop any previous highlight
     fitToView()
+  }
+
+  // Smoothly fly the camera to a book and ring it. Reveals it if hidden.
+  function focusBook(id) {
+    const idx = collection.order().indexOf(id)
+    if (idx < 0) return
+    if (idx >= visibleCount) setVisibleCount(idx + 1)
+    const p = positionOf(idx, cols)
+    const cx = p.x + SPINE_W / 2, cy = p.y + SPINE_H / 2
+    const ts = app.renderer.height / (SHELF_H * 9)     // ~9 shelves tall
+    const tx = app.renderer.width / 2 - cx * ts
+    const ty = app.renderer.height / 2 - cy * ts
+
+    marker.clear()
+    marker.rect(p.x - 0.6, p.y - 0.6, SPINE_W + 1.2, SPINE_H + 1.2).stroke({ width: 0.45, color: 0x2456b8 })
+
+    const s0 = world.scale.x, x0 = world.x, y0 = world.y
+    const start = performance.now(), dur = 650
+    cancelAnimationFrame(anim)
+    const step = now => {
+      const t = Math.min(1, (now - start) / dur)
+      const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2   // easeInOutCubic
+      world.scale.set(s0 + (ts - s0) * e)
+      world.position.set(x0 + (tx - x0) * e, y0 + (ty - y0) * e)
+      if (t < 1) anim = requestAnimationFrame(step)
+    }
+    anim = requestAnimationFrame(step)
   }
 
   function setVisibleCount(n) {
@@ -151,7 +182,7 @@ export async function createWall(canvas, collection, onPick, onHover) {
     app.destroy(true)
   }
 
-  return { rebuild, setVisibleCount, fitToView, destroy }
+  return { rebuild, setVisibleCount, fitToView, focusBook, destroy }
 }
 
 // One bookcase drawn in local coords (origin at its top-left), shared by every

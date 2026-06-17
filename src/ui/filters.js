@@ -1,65 +1,93 @@
-// Builds the filter controls and calls onChange({journal, cat, sub, query})
-// whenever a control changes. `query` filters by author/title substring.
-export function createFilters(el, journalNames, onChange) {
-  const state = { journal: null, cat: null, sub: null, query: null }
+import { createAutocomplete } from './autocomplete.js'
+
+const CATEGORIES = [
+  { value: 0, label: 'spatial statistics' },
+  { value: 1, label: 'spatial econometrics' }
+]
+const SUBCATEGORIES = [
+  { value: 1, label: 'application' },
+  { value: 2, label: 'computational' },
+  { value: 3, label: 'theoretical' }
+]
+
+// Builds journal (searchable, all journals by publication count) + category and
+// subcategory multi-selects. Calls onChange({journal, cats, subs}) on any change.
+// `journalsSorted` is [{id, name, count}] in descending count order.
+export function createFilters(el, journalsSorted, onChange) {
+  const state = { journal: null, cats: null, subs: null }
+  const lowered = journalsSorted.map(j => j.name.toLowerCase())
 
   el.innerHTML = `
     <div>
-      <label>Cerca
-        <input id="f-search" type="search" placeholder="autore o titolo" autocomplete="off" />
-      </label>
-      <label>Rivista
-        <input id="f-journal" list="f-journal-list" placeholder="tutte" autocomplete="off" />
-        <datalist id="f-journal-list"></datalist>
-      </label>
-      <label>Categoria
-        <select id="f-cat">
-          <option value="">tutte</option>
-          <option value="0">spatial statistics</option>
-          <option value="1">spatial econometrics</option>
-        </select>
-      </label>
-      <label>Sottocategoria
-        <select id="f-sub">
-          <option value="">tutte</option>
-          <option value="1">application</option>
-          <option value="2">computational</option>
-          <option value="3">theoretical</option>
-        </select>
-      </label>
+      <label>Journal</label>
+      <div id="f-journal" class="field"></div>
+      <label>Category</label>
+      <div id="f-cat" class="checks"></div>
+      <label>Subcategory</label>
+      <div id="f-sub" class="checks"></div>
     </div>`
 
-  // Datalist is populated lazily as the user types (7k entries is too many at once).
-  const journalInput = el.querySelector('#f-journal')
-  const datalist = el.querySelector('#f-journal-list')
-  const lowered = journalNames.map(n => n.toLowerCase())
+  const journalAc = createAutocomplete(el.querySelector('#f-journal'), {
+    placeholder: 'all journals',
+    getItems: q => {
+      const query = q.trim().toLowerCase()
+      const pool = query
+        ? journalsSorted.filter((_, i) => lowered[i].includes(query))
+        : journalsSorted
+      return pool.slice(0, 40)
+    },
+    renderItem: j => `<span class="ac-name">${esc(j.name)}</span><span class="ac-count">${j.count}</span>`,
+    valueOf: j => j.name,
+    onSelect: j => { state.journal = j.id; onChange({ ...state }) },
+    onClear: () => { state.journal = null; onChange({ ...state }) }
+  })
 
-  journalInput.addEventListener('input', () => {
-    const q = journalInput.value.trim().toLowerCase()
-    datalist.innerHTML = ''
-    if (q.length >= 2) {
-      let added = 0
-      for (let i = 0; i < journalNames.length && added < 20; i++) {
-        if (lowered[i].includes(q)) {
-          const o = document.createElement('option'); o.value = journalNames[i]; datalist.appendChild(o); added++
-        }
-      }
-    }
-    const exact = journalNames.indexOf(journalInput.value)
-    state.journal = exact >= 0 ? exact : null
+  const catGroup = buildChecks(el.querySelector('#f-cat'), CATEGORIES, vals => {
+    state.cats = vals.length ? vals : null; onChange({ ...state })
+  })
+  const subGroup = buildChecks(el.querySelector('#f-sub'), SUBCATEGORIES, vals => {
+    state.subs = vals.length ? vals : null; onChange({ ...state })
+  })
+
+  function reset() {
+    journalAc.clear()
+    catGroup.reset()
+    subGroup.reset()
+    state.journal = null; state.cats = null; state.subs = null
     onChange({ ...state })
+  }
+
+  return { reset }
+}
+
+// A checkbox group with a leading "All". "All" checked (or nothing checked)
+// means no filter. Checking a value clears "All"; clearing all values restores it.
+function buildChecks(host, options, onChange) {
+  host.innerHTML =
+    `<label class="chk"><input type="checkbox" value="all" checked /> All</label>` +
+    options.map(o => `<label class="chk"><input type="checkbox" value="${o.value}" /> ${o.label}</label>`).join('')
+
+  const all = host.querySelector('input[value="all"]')
+  const boxes = [...host.querySelectorAll('input:not([value="all"])')]
+
+  function selected() { return boxes.filter(b => b.checked).map(b => Number(b.value)) }
+
+  host.addEventListener('change', e => {
+    if (e.target === all) {
+      if (all.checked) boxes.forEach(b => (b.checked = false))
+      else if (!selected().length) all.checked = true // can't uncheck All with nothing else
+    } else {
+      all.checked = false
+      if (!selected().length) all.checked = true
+    }
+    onChange(all.checked ? [] : selected())
   })
 
-  el.querySelector('#f-search').addEventListener('input', e => {
-    const v = e.target.value.trim()
-    state.query = v ? v : null; onChange({ ...state })
-  })
-  el.querySelector('#f-cat').addEventListener('change', e => {
-    state.cat = e.target.value === '' ? null : Number(e.target.value); onChange({ ...state })
-  })
-  el.querySelector('#f-sub').addEventListener('change', e => {
-    state.sub = e.target.value === '' ? null : Number(e.target.value); onChange({ ...state })
-  })
+  return {
+    reset() { all.checked = true; boxes.forEach(b => (b.checked = false)) }
+  }
+}
 
-  return state
+function esc(s) {
+  return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
 }

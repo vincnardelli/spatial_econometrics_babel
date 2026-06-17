@@ -8,16 +8,20 @@ export function createCollection(data) {
   let years = data.year            // years of the current order, ascending
   let haystack = null              // lowercased "title authors" per id, built on first search
 
-  function setFilter({ journal = null, cat = null, sub = null, query = null } = {}) {
-    const q = query && query.trim() ? query.trim().toLowerCase() : null
-    if (q && !haystack) {
+  function ensureHaystack() {
+    if (!haystack) {
       haystack = data.title.map((t, i) => ((t || '') + ' ' + (data.authors[i] || '')).toLowerCase())
     }
+  }
+
+  // journal: single id or null. cats/subs: arrays of ids; null/empty means "all".
+  function setFilter({ journal = null, cats = null, subs = null } = {}) {
+    const catSet = cats && cats.length ? new Set(cats) : null
+    const subSet = subs && subs.length ? new Set(subs) : null
     order = allIds.filter(i =>
       (journal == null || data.journal[i] === journal) &&
-      (cat == null || data.cat[i] === cat) &&
-      (sub == null || data.sub[i] === sub) &&
-      (q == null || haystack[i].includes(q)))
+      (catSet == null || catSet.has(data.cat[i])) &&
+      (subSet == null || subSet.has(data.sub[i])))
     years = order.map(i => data.year[i])
     return order
   }
@@ -43,5 +47,23 @@ export function createCollection(data) {
     return base + Math.round(frac * (next - base))
   }
 
-  return { order: () => order, setFilter, visibleCount, data }
+  // Substring search over title + authors (across the whole library, ignoring
+  // the active filter). Returns up to `limit` lightweight records.
+  function search(query, limit = 12) {
+    const q = (query || '').trim().toLowerCase()
+    if (q.length < 2) return []
+    ensureHaystack()
+    const out = []
+    for (let i = 0; i < n && out.length < limit; i++) {
+      if (haystack[i].includes(q)) {
+        out.push({ id: i, title: data.title[i], authors: data.authors[i], year: data.year[i] })
+      }
+    }
+    return out
+  }
+
+  // Position of book `id` in the current order, or -1 if filtered out.
+  function indexOfId(id) { return order.indexOf(id) }
+
+  return { order: () => order, setFilter, visibleCount, search, indexOfId, data }
 }

@@ -41,5 +41,5 @@ export function createTimeline(el, meta, onThreshold) {
   range.addEventListener('input', () => { stop(); emit(Number(range.value)) })
 
   emit(maxYear) // initial: everything visible
-  return { stop }
+  return { stop, toEnd() { stop(); emit(maxYear) } }
 }

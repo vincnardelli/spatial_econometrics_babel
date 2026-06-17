@@ -8,8 +8,8 @@ const data = {
   cat:     [0,    1,    0,    1,    0,    1],
   sub:     [1,    2,    1,    3,    1,    2],
   cited:   [0,0,0,0,0,0],
-  title:   ['a','b','c','d','e','f'],
-  authors: ['','','','','',''],
+  title:   ['Spatial lag model','Moran test','spatial weights','panel data','GWR study','quantile'],
+  authors: ['Anselin L.','Getis A.','Anselin L.','LeSage J.','Fotheringham S.','Koenker R.'],
   doi:     ['','','','','','']
 }
 
@@ -18,15 +18,39 @@ describe('collection', () => {
     const c = createCollection(data)
     expect(c.order()).toEqual([0,1,2,3,4,5])
   })
-  it('category filter keeps order contiguous (re-pack)', () => {
+  it('category multi-filter keeps order contiguous (re-pack)', () => {
     const c = createCollection(data)
-    c.setFilter({ cat: 1 })
+    c.setFilter({ cats: [1] })
     expect(c.order()).toEqual([1,3,5])
   })
-  it('combined journal+sub filter', () => {
+  it('multiple categories match any of them', () => {
     const c = createCollection(data)
-    c.setFilter({ journal: 0, sub: 1 })
+    c.setFilter({ cats: [0, 1] })
+    expect(c.order()).toEqual([0,1,2,3,4,5]) // all
+  })
+  it('empty arrays mean "all"', () => {
+    const c = createCollection(data)
+    c.setFilter({ cats: [], subs: [] })
+    expect(c.order()).toEqual([0,1,2,3,4,5])
+  })
+  it('combined journal+subs filter', () => {
+    const c = createCollection(data)
+    c.setFilter({ journal: 0, subs: [1] })
     expect(c.order()).toEqual([0,2,4])
+  })
+  it('search matches title or author, capped by limit', () => {
+    const c = createCollection(data)
+    const r = c.search('anselin')
+    expect(r.map(x => x.id)).toEqual([0, 2])
+    expect(r[0]).toMatchObject({ id: 0, year: 2000 })
+    expect(c.search('a', 50)).toEqual([]) // < 2 chars
+    expect(c.search('spatial', 1).length).toBe(1) // limit respected
+  })
+  it('indexOfId reflects the filtered order', () => {
+    const c = createCollection(data)
+    c.setFilter({ cats: [1] }) // order [1,3,5]
+    expect(c.indexOfId(3)).toBe(1)
+    expect(c.indexOfId(0)).toBe(-1)
   })
   it('visibleCount below first year is 0', () => {
     const c = createCollection(data)
@@ -48,7 +72,7 @@ describe('collection', () => {
   })
   it('visibleCount respects the active filter', () => {
     const c = createCollection(data)
-    c.setFilter({ cat: 1 }) // ids [1,3,5] years [2000,2002,2002]
+    c.setFilter({ cats: [1] }) // ids [1,3,5] years [2000,2002,2002]
     expect(c.visibleCount(2000)).toBe(1)
     expect(c.visibleCount(2002)).toBe(3)
   })
