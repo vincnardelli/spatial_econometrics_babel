@@ -1,45 +1,65 @@
-import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
+import { Application, Container, Graphics, GraphicsContext, Sprite, Texture } from 'pixi.js'
 import {
   positionOf, columnsFor, hitTest, bookcaseWidth, bookcaseHeight,
   SPINE_W, SPINE_H, SHELF_H, SHELVES_PER_BOOKCASE
 } from '../layout/wall.js'
 import { journalColor } from './color.js'
 
-// SEA brand tones for the wooden/navy bookcase structure.
-const BG = '#0b1430'
+// White room, SEA-navy bookcases.
+const BG = '#ffffff'
 const BACK_PANEL = 0x16285a
 const BOARD = 0x274884
 const BOARD_HI = 0x4a6fb0   // lit top edge of a shelf board
 const BOARD_LO = 0x0d1c44   // shadow under a shelf board
 const FRAME = 0x1d3263      // bookcase uprights
 
-// Renders the current filtered order as realistic, tinted book spines standing
-// on SEA-styled shelves. rebuild() runs on filter/resize; setVisibleCount()
-// runs every timeline frame and only toggles the changed tail.
-export async function createWall(canvas, collection, onPick) {
+// Renders the current filtered order as realistic book spines on SEA-styled
+// bookcases. Bookcases and books appear together as the timeline reveals them.
+// rebuild() runs on filter/resize; setVisibleCount() runs every timeline frame
+// and only toggles the changed tail of books AND bookcases.
+export async function createWall(canvas, collection, onPick, onHover) {
   const app = new Application()
   await app.init({ canvas, resizeTo: canvas.parentElement, background: BG, antialias: true })
 
   const world = new Container()
   app.stage.addChild(world)
 
-  const shelves = new Graphics()       // drawn behind the books
-  world.addChild(shelves)
+  const casesLayer = new Container()   // bookcase structure, behind the books
+  const booksLayer = new Container()
+  world.addChild(casesLayer)
+  world.addChild(booksLayer)
 
+  const caseCtx = buildCaseContext()   // shared geometry: one bookcase, instanced N times
   const spineTex = makeSpineTexture()
+  const cases = []
   const sprites = []
   let cols = 1
   let visibleCount = 0
+  let visibleCases = 0
 
   function aspect() { return app.renderer.width / app.renderer.height }
 
   function rebuild() {
     const order = collection.order()
     cols = columnsFor(order.length, aspect())
-    drawShelves(order.length, cols)
+    const nbc = Math.max(1, Math.ceil(order.length / 100))
+    const bcW = bookcaseWidth(), bcH = bookcaseHeight()
+
+    while (cases.length < nbc) {
+      const g = new Graphics(caseCtx)   // shares caseCtx geometry — cheap
+      casesLayer.addChild(g)
+      cases.push(g)
+    }
+    for (let b = 0; b < cases.length; b++) {
+      if (b < nbc) {
+        cases[b].position.set((b % cols) * bcW, Math.floor(b / cols) * bcH)
+        cases[b].visible = b < visibleCases
+      } else cases[b].visible = false
+    }
+
     while (sprites.length < order.length) {
       const s = new Sprite(spineTex)
-      world.addChild(s)
+      booksLayer.addChild(s)
       sprites.push(s)
     }
     for (let i = 0; i < sprites.length; i++) {
@@ -47,10 +67,8 @@ export async function createWall(canvas, collection, onPick) {
       if (i < order.length) {
         const p = positionOf(i, cols)
         const id = order[i]
-        // per-book variation so neighbours differ: slim/wide, tall/short, lighter/darker.
-        const wf = 0.74 + rnd(id, 0x1111) * 0.26
-        const hf = 0.82 + rnd(id, 0x2222) * 0.18
-        const w = SPINE_W * wf, h = SPINE_H * hf
+        const w = SPINE_W * (0.74 + rnd(id, 0x1111) * 0.26)
+        const h = SPINE_H * (0.82 + rnd(id, 0x2222) * 0.18)
         s.width = w; s.height = h
         s.position.set(p.x + (SPINE_W - w) / 2, p.y + (SPINE_H - h)) // bottom-aligned on the board
         s.tint = variedTint(journalColor(collection.data.journal[id]), id)
@@ -62,33 +80,15 @@ export async function createWall(canvas, collection, onPick) {
     fitToView()
   }
 
-  function drawShelves(count, cols) {
-    shelves.clear()
-    const nbc = Math.max(1, Math.ceil(count / 100))
-    const bcW = bookcaseWidth(), bcH = bookcaseHeight()
-    const boardH = SHELF_H - SPINE_H
-    for (let b = 0; b < nbc; b++) {
-      const bx = (b % cols) * bcW
-      const by = Math.floor(b / cols) * bcH
-      shelves.rect(bx, by, bcW, bcH).fill(BACK_PANEL)
-      for (let s = 0; s < SHELVES_PER_BOOKCASE; s++) {
-        const y = by + s * SHELF_H + SPINE_H
-        shelves.rect(bx, y, bcW, boardH).fill(BOARD)
-        shelves.rect(bx, y, bcW, boardH * 0.22).fill(BOARD_HI)              // lit top edge
-        shelves.rect(bx, y + boardH * 0.8, bcW, boardH * 0.2).fill(BOARD_LO) // shadow underneath
-      }
-      shelves.rect(bx, by, 0.5, bcH).fill(FRAME)                 // left upright
-      shelves.rect(bx + bcW - 0.5, by, 0.5, bcH).fill(FRAME)     // right upright
-    }
-  }
-
   function setVisibleCount(n) {
     const order = collection.order()
     n = Math.max(0, Math.min(n, order.length))
-    const lo = Math.min(visibleCount, n)
-    const hi = Math.max(visibleCount, n)
+    const lo = Math.min(visibleCount, n), hi = Math.max(visibleCount, n)
     for (let i = lo; i < hi; i++) sprites[i].visible = i < n
-    visibleCount = n
+    const nc = Math.ceil(n / 100)
+    const clo = Math.min(visibleCases, nc), chi = Math.max(visibleCases, nc)
+    for (let b = clo; b < chi; b++) if (cases[b]) cases[b].visible = b < nc
+    visibleCount = n; visibleCases = nc
   }
 
   function fitToView() {
@@ -105,7 +105,7 @@ export async function createWall(canvas, collection, onPick) {
     )
   }
 
-  // --- interaction: wheel zoom around pointer, drag pan, click pick ---
+  // --- interaction: wheel zoom around pointer, drag pan, click pick, hover ---
   let dragging = false, moved = false, lastX = 0, lastY = 0
   canvas.addEventListener('wheel', e => {
     e.preventDefault()
@@ -119,21 +119,27 @@ export async function createWall(canvas, collection, onPick) {
   canvas.addEventListener('pointerdown', e => {
     dragging = true; moved = false; lastX = e.offsetX; lastY = e.offsetY
     canvas.setPointerCapture(e.pointerId)
+    if (onHover) onHover(null)
   })
   canvas.addEventListener('pointermove', e => {
-    if (!dragging) return
-    const dx = e.offsetX - lastX, dy = e.offsetY - lastY
-    if (Math.abs(dx) + Math.abs(dy) > 3) moved = true
-    world.position.set(world.x + dx, world.y + dy)
-    lastX = e.offsetX; lastY = e.offsetY
+    if (dragging) {
+      const dx = e.offsetX - lastX, dy = e.offsetY - lastY
+      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true
+      world.position.set(world.x + dx, world.y + dy)
+      lastX = e.offsetX; lastY = e.offsetY
+      return
+    }
+    if (onHover) {
+      const idx = hitTest((e.offsetX - world.x) / world.scale.x, (e.offsetY - world.y) / world.scale.y, cols, visibleCount)
+      onHover(idx >= 0 ? collection.order()[idx] : null, e.clientX, e.clientY)
+    }
   })
+  canvas.addEventListener('pointerleave', () => { if (onHover) onHover(null) })
   canvas.addEventListener('pointerup', e => {
     dragging = false
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
     if (moved) return
-    const wx = (e.offsetX - world.x) / world.scale.x
-    const wy = (e.offsetY - world.y) / world.scale.y
-    const idx = hitTest(wx, wy, cols, visibleCount)
+    const idx = hitTest((e.offsetX - world.x) / world.scale.x, (e.offsetY - world.y) / world.scale.y, cols, visibleCount)
     if (idx >= 0) onPick(collection.order()[idx])
   })
 
@@ -146,6 +152,23 @@ export async function createWall(canvas, collection, onPick) {
   }
 
   return { rebuild, setVisibleCount, fitToView, destroy }
+}
+
+// One bookcase drawn in local coords (origin at its top-left), shared by every
+// instance via GraphicsContext so 100s of bookcases cost one geometry upload.
+function buildCaseContext() {
+  const ctx = new GraphicsContext()
+  const bcW = bookcaseWidth(), bcH = bookcaseHeight(), boardH = SHELF_H - SPINE_H
+  ctx.rect(0, 0, bcW, bcH).fill(BACK_PANEL)
+  for (let s = 0; s < SHELVES_PER_BOOKCASE; s++) {
+    const y = s * SHELF_H + SPINE_H
+    ctx.rect(0, y, bcW, boardH).fill(BOARD)
+    ctx.rect(0, y, bcW, boardH * 0.22).fill(BOARD_HI)
+    ctx.rect(0, y + boardH * 0.8, bcW, boardH * 0.2).fill(BOARD_LO)
+  }
+  ctx.rect(0, 0, 0.5, bcH).fill(FRAME)
+  ctx.rect(bcW - 0.5, 0, 0.5, bcH).fill(FRAME)
+  return ctx
 }
 
 // A reusable book-spine texture in grayscale luminance: a rounded vertical
@@ -163,11 +186,11 @@ function makeSpineTexture() {
   grad.addColorStop(1, '#9a9a9a')
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, w, h)
-  ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(0, 0, w, 3)        // page-top cap
-  ctx.fillStyle = 'rgba(0,0,0,0.20)'; ctx.fillRect(0, h - 2, w, 2)          // base shadow
+  ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(0, 0, w, 3)
+  ctx.fillStyle = 'rgba(0,0,0,0.20)'; ctx.fillRect(0, h - 2, w, 2)
   ctx.fillStyle = 'rgba(0,0,0,0.16)'
-  ctx.fillRect(0, Math.round(h * 0.22), w, 4)                              // title band
-  ctx.fillRect(0, Math.round(h * 0.62), w, 3)                              // author band
+  ctx.fillRect(0, Math.round(h * 0.22), w, 4)
+  ctx.fillRect(0, Math.round(h * 0.62), w, 3)
   return Texture.from(c)
 }
 

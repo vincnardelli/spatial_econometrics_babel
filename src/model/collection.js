@@ -6,12 +6,18 @@ export function createCollection(data) {
   const allIds = Array.from({ length: n }, (_, i) => i)
   let order = allIds
   let years = data.year            // years of the current order, ascending
+  let haystack = null              // lowercased "title authors" per id, built on first search
 
-  function setFilter({ journal = null, cat = null, sub = null } = {}) {
+  function setFilter({ journal = null, cat = null, sub = null, query = null } = {}) {
+    const q = query && query.trim() ? query.trim().toLowerCase() : null
+    if (q && !haystack) {
+      haystack = data.title.map((t, i) => ((t || '') + ' ' + (data.authors[i] || '')).toLowerCase())
+    }
     order = allIds.filter(i =>
       (journal == null || data.journal[i] === journal) &&
       (cat == null || data.cat[i] === cat) &&
-      (sub == null || data.sub[i] === sub))
+      (sub == null || data.sub[i] === sub) &&
+      (q == null || haystack[i].includes(q)))
     years = order.map(i => data.year[i])
     return order
   }

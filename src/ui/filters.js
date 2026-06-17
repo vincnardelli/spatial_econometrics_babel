@@ -1,11 +1,13 @@
-// Builds the filter controls and calls onChange({journal, cat, sub}) with ids
-// (or null) whenever a control changes.
+// Builds the filter controls and calls onChange({journal, cat, sub, query})
+// whenever a control changes. `query` filters by author/title substring.
 export function createFilters(el, journalNames, onChange) {
-  const state = { journal: null, cat: null, sub: null }
+  const state = { journal: null, cat: null, sub: null, query: null }
 
   el.innerHTML = `
-    <div style="display:flex;flex-direction:column;gap:8px;min-width:240px">
-      <img src="./sea.png" alt="Spatial Econometrics Association" />
+    <div>
+      <label>Cerca
+        <input id="f-search" type="search" placeholder="autore o titolo" autocomplete="off" />
+      </label>
       <label>Rivista
         <input id="f-journal" list="f-journal-list" placeholder="tutte" autocomplete="off" />
         <datalist id="f-journal-list"></datalist>
@@ -48,6 +50,10 @@ export function createFilters(el, journalNames, onChange) {
     onChange({ ...state })
   })
 
+  el.querySelector('#f-search').addEventListener('input', e => {
+    const v = e.target.value.trim()
+    state.query = v ? v : null; onChange({ ...state })
+  })
   el.querySelector('#f-cat').addEventListener('change', e => {
     state.cat = e.target.value === '' ? null : Number(e.target.value); onChange({ ...state })
   })

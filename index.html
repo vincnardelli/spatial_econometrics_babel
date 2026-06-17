@@ -8,12 +8,19 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="wall"></canvas>
-      <aside id="filters"></aside>
-      <div id="details" hidden></div>
-      <div id="timeline"></div>
-      <div id="loading">Carico la biblioteca…</div>
+      <aside id="sidebar">
+        <img id="logo" src="./sea.png" alt="Spatial Econometrics Association" />
+        <div id="counter"><span id="counter-num">0</span><span id="counter-lbl">articoli</span></div>
+        <div id="filters"></div>
+      </aside>
+      <main id="main">
+        <canvas id="wall"></canvas>
+        <div id="details" hidden></div>
+        <div id="timeline"></div>
+        <div id="loading">Carico la biblioteca…</div>
+      </main>
     </div>
+    <div id="tooltip" hidden></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

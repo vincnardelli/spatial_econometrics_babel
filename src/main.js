@@ -7,15 +7,34 @@ import { createTimeline } from './ui/timeline.js'
 
 const $ = id => document.getElementById(id)
 
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
+
 async function boot() {
   const { books, journalNames, meta } = await loadBundle()
   const collection = createCollection(books)
   const details = createDetails($('details'), books, journalNames)
 
-  const wall = await createWall($('wall'), collection, id => details.show(id))
+  // Hover tooltip: title, authors, year.
+  const tip = $('tooltip')
+  function showTip(id, x, y) {
+    if (id == null) { tip.hidden = true; return }
+    tip.innerHTML = `<div class="tt-title">${esc(books.title[id])}</div>` +
+      `<div class="tt-meta">${esc(books.authors[id])} · ${books.year[id]}</div>`
+    tip.style.left = Math.min(x + 14, window.innerWidth - 340) + 'px'
+    tip.style.top = (y + 16) + 'px'
+    tip.hidden = false
+  }
 
+  const wall = await createWall($('wall'), collection, id => details.show(id), showTip)
+
+  // Counter of currently-visible (filtered + revealed) articles.
+  const counterNum = $('counter-num')
   let threshold = meta.maxYear
-  function refreshVisible() { wall.setVisibleCount(collection.visibleCount(threshold)) }
+  function refreshVisible() {
+    const n = collection.visibleCount(threshold)
+    wall.setVisibleCount(n)
+    counterNum.textContent = n.toLocaleString('it-IT')
+  }
 
   // Build the sprite pool BEFORE the timeline: createTimeline emits its initial
   // threshold synchronously, which calls refreshVisible -> setVisibleCount, so the
