@@ -6,7 +6,7 @@ export function createDetails(el, data, journalNames) {
   function show(id) {
     const doi = data.doi[id]
     const link = doi
-      ? `<a href="https://doi.org/${doi}" target="_blank" rel="noopener">Apri il paper (DOI)</a>`
+      ? `<a href="https://doi.org/${escape(doi)}" target="_blank" rel="noopener">Apri il paper (DOI)</a>`
       : '<span style="opacity:.6">DOI non disponibile</span>'
     el.innerHTML = `
       <button id="details-close" style="float:right">✕</button>
