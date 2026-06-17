@@ -17,6 +17,11 @@ async function boot() {
   let threshold = meta.maxYear
   function refreshVisible() { wall.setVisibleCount(collection.visibleCount(threshold)) }
 
+  // Build the sprite pool BEFORE the timeline: createTimeline emits its initial
+  // threshold synchronously, which calls refreshVisible -> setVisibleCount, so the
+  // sprites must already exist.
+  wall.rebuild()
+
   createFilters($('filters'), journalNames, f => {
     collection.setFilter(f)
     wall.rebuild()
@@ -25,7 +30,6 @@ async function boot() {
 
   createTimeline($('timeline'), meta, t => { threshold = t; refreshVisible() })
 
-  wall.rebuild()
   refreshVisible()
   $('loading').hidden = true
 }
