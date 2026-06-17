@@ -44,26 +44,34 @@ export async function createWall(canvas, collection, onPick, onHover) {
 
   function rebuild() {
     const order = collection.order()
-    cols = columnsFor(order.length, aspect())
     const nbc = Math.max(1, Math.ceil(order.length / 100))
-    const bcW = bookcaseWidth(), bcH = bookcaseHeight()
-
     while (cases.length < nbc) {
       const g = new Graphics(caseCtx)   // shares caseCtx geometry — cheap
       casesLayer.addChild(g)
       cases.push(g)
     }
+    while (sprites.length < order.length) {
+      const s = new Sprite(spineTex)
+      booksLayer.addChild(s)
+      sprites.push(s)
+    }
+    marker.clear()        // layout changed — drop any previous highlight
+    relayout()
+  }
+
+  // Lay out every bookcase and spine for a column count chosen from the VISIBLE
+  // set, so the visible library is a near-square block that fills the screen.
+  // Run only when the column count changes (filter/resize/growth crossing a step).
+  function relayout() {
+    const order = collection.order()
+    cols = columnsFor(visibleCount || order.length, aspect())
+    const bcW = bookcaseWidth(), bcH = bookcaseHeight()
+    const nbc = Math.max(1, Math.ceil(order.length / 100))
     for (let b = 0; b < cases.length; b++) {
       if (b < nbc) {
         cases[b].position.set((b % cols) * bcW, Math.floor(b / cols) * bcH)
         cases[b].visible = b < visibleCases
       } else cases[b].visible = false
-    }
-
-    while (sprites.length < order.length) {
-      const s = new Sprite(spineTex)
-      booksLayer.addChild(s)
-      sprites.push(s)
     }
     for (let i = 0; i < sprites.length; i++) {
       const s = sprites[i]
@@ -80,7 +88,6 @@ export async function createWall(canvas, collection, onPick, onHover) {
         s.visible = false
       }
     }
-    marker.clear()        // layout changed — drop any previous highlight
     fitToView()
   }
 
@@ -120,14 +127,20 @@ export async function createWall(canvas, collection, onPick, onHover) {
     const clo = Math.min(visibleCases, nc), chi = Math.max(visibleCases, nc)
     for (let b = clo; b < chi; b++) if (cases[b]) cases[b].visible = b < nc
     visibleCount = n; visibleCases = nc
+    // Reflow only when the square-ish column count changes; otherwise just re-fit.
+    if (columnsFor(n || order.length, aspect()) !== cols) relayout()
+    else fitToView()
   }
 
+  // Fit the camera to the currently-visible block (a near-square grid of cols x
+  // rows bookcases): few books fill the screen zoomed in; the camera zooms out
+  // as the block grows.
   function fitToView() {
-    const order = collection.order()
-    const nbc = Math.max(1, Math.ceil(order.length / 100))
+    const bcW = bookcaseWidth(), bcH = bookcaseHeight()
+    const nbc = Math.max(1, visibleCases)
+    const usedCols = Math.min(cols, nbc)
     const rows = Math.ceil(nbc / cols)
-    const totalW = cols * bookcaseWidth()
-    const totalH = rows * bookcaseHeight()
+    const totalW = usedCols * bcW, totalH = rows * bcH
     const scale = Math.min(app.renderer.width / totalW, app.renderer.height / totalH) * 0.95
     world.scale.set(scale)
     world.position.set(

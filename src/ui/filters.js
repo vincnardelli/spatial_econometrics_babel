@@ -22,9 +22,9 @@ export function createFilters(el, journalsSorted, onChange) {
       <label>Journal</label>
       <div id="f-journal" class="field"></div>
       <label>Category</label>
-      <div id="f-cat" class="checks"></div>
+      <div id="f-cat" class="tags"></div>
       <label>Subcategory</label>
-      <div id="f-sub" class="checks"></div>
+      <div id="f-sub" class="tags"></div>
     </div>`
 
   const journalAc = createAutocomplete(el.querySelector('#f-journal'), {
@@ -42,10 +42,10 @@ export function createFilters(el, journalsSorted, onChange) {
     onClear: () => { state.journal = null; onChange({ ...state }) }
   })
 
-  const catGroup = buildChecks(el.querySelector('#f-cat'), CATEGORIES, vals => {
+  const catGroup = buildTags(el.querySelector('#f-cat'), CATEGORIES, vals => {
     state.cats = vals.length ? vals : null; onChange({ ...state })
   })
-  const subGroup = buildChecks(el.querySelector('#f-sub'), SUBCATEGORIES, vals => {
+  const subGroup = buildTags(el.querySelector('#f-sub'), SUBCATEGORIES, vals => {
     state.subs = vals.length ? vals : null; onChange({ ...state })
   })
 
@@ -60,31 +60,33 @@ export function createFilters(el, journalsSorted, onChange) {
   return { reset }
 }
 
-// A checkbox group with a leading "All". "All" checked (or nothing checked)
-// means no filter. Checking a value clears "All"; clearing all values restores it.
-function buildChecks(host, options, onChange) {
+// A tag/tile group with a leading "All". "All" active (or nothing active) means
+// no filter. Activating a value clears "All"; clearing all values restores it.
+function buildTags(host, options, onChange) {
   host.innerHTML =
-    `<label class="chk"><input type="checkbox" value="all" checked /> All</label>` +
-    options.map(o => `<label class="chk"><input type="checkbox" value="${o.value}" /> ${o.label}</label>`).join('')
+    `<button type="button" class="tag active" data-v="all">All</button>` +
+    options.map(o => `<button type="button" class="tag" data-v="${o.value}">${o.label}</button>`).join('')
 
-  const all = host.querySelector('input[value="all"]')
-  const boxes = [...host.querySelectorAll('input:not([value="all"])')]
+  const all = host.querySelector('[data-v="all"]')
+  const tags = [...host.querySelectorAll('.tag:not([data-v="all"])')]
 
-  function selected() { return boxes.filter(b => b.checked).map(b => Number(b.value)) }
+  function selected() { return tags.filter(t => t.classList.contains('active')).map(t => Number(t.dataset.v)) }
 
-  host.addEventListener('change', e => {
-    if (e.target === all) {
-      if (all.checked) boxes.forEach(b => (b.checked = false))
-      else if (!selected().length) all.checked = true // can't uncheck All with nothing else
+  host.addEventListener('click', e => {
+    const t = e.target.closest('.tag')
+    if (!t) return
+    if (t === all) {
+      all.classList.add('active'); tags.forEach(x => x.classList.remove('active'))
     } else {
-      all.checked = false
-      if (!selected().length) all.checked = true
+      t.classList.toggle('active')
+      const sel = selected()
+      all.classList.toggle('active', sel.length === 0)
     }
-    onChange(all.checked ? [] : selected())
+    onChange(all.classList.contains('active') ? [] : selected())
   })
 
   return {
-    reset() { all.checked = true; boxes.forEach(b => (b.checked = false)) }
+    reset() { all.classList.add('active'); tags.forEach(t => t.classList.remove('active')) }
   }
 }
 

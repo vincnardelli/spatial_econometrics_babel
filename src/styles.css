@@ -58,14 +58,16 @@ html, body, #app {
 .ac-paper-title { font-weight: 600; color: var(--sea-blue); line-height: 1.25; }
 .ac-paper-meta { color: var(--sea-muted); font-size: 12px; margin-top: 2px; }
 
-/* ---- Category / subcategory multi-select ---- */
-.checks { display: flex; flex-direction: column; gap: 3px; }
-#filters .chk {
-  display: flex; align-items: center; gap: 7px; margin: 0; padding: 2px 0;
-  font-size: 13px; font-weight: 400; color: var(--sea-ink);
-  text-transform: none; letter-spacing: 0; cursor: pointer;
+/* ---- Category / subcategory tag (tile) multi-select ---- */
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag {
+  font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
+  background: #fff; color: var(--sea-ink); text-transform: none; letter-spacing: 0;
+  transition: background .12s, border-color .12s, color .12s;
 }
-.chk input { width: 15px; height: 15px; accent-color: var(--sea-royal); margin: 0; }
+.tag:hover { border-color: var(--sea-royal); color: var(--sea-royal); }
+.tag.active { background: var(--sea-royal); border-color: var(--sea-royal); color: #fff; }
 
 /* ---- Main library area ---- */
 #main { position: relative; flex: 1 1 auto; height: 100%; min-width: 0; }
