@@ -3,13 +3,15 @@
 Run locally whenever the parquet changes: `python3 scripts/build_data.py`."""
 import duckdb, json, os
 
-OUT = os.path.join("public", "data")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "public", "data")
+PARQUET = os.path.join(ROOT, "data", "data.parquet")
 os.makedirs(OUT, exist_ok=True)
 
 CAT = {"spatial statistics": 0, "spatial econometrics": 1}
 SUB = {"application": 1, "computational": 2, "theoretical": 3}
 
-rows = duckdb.connect().execute("""
+rows = duckdb.connect().execute(f"""
     SELECT "Title"        AS title,
            "Year"         AS year,
            "Source title" AS journal,
@@ -18,11 +20,14 @@ rows = duckdb.connect().execute("""
            CASE WHEN DOI IS NULL OR lower(DOI) = 'nan' THEN '' ELSE DOI END AS doi,
            spatial_classification  AS cat,
            COALESCE(subcategory_classification, '') AS sub
-    FROM 'data/data.parquet'
+    FROM '{PARQUET}'
     WHERE spatial_classification IN ('spatial statistics', 'spatial econometrics')
       AND "Year" IS NOT NULL
     ORDER BY "Year", "Title"
 """).fetchall()
+
+if not rows:
+    raise SystemExit("No rows matched the spatial filter — check the parquet schema/columns.")
 
 names, name_to_id = [], {}
 def jid(n):
