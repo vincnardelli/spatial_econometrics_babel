@@ -5,7 +5,7 @@ export function createFilters(el, journalNames, onChange) {
 
   el.innerHTML = `
     <div style="display:flex;flex-direction:column;gap:8px;min-width:240px">
-      <strong>Babel</strong>
+      <img src="./sea.png" alt="Spatial Econometrics Association" />
       <label>Rivista
         <input id="f-journal" list="f-journal-list" placeholder="tutte" autocomplete="off" />
         <datalist id="f-journal-list"></datalist>
